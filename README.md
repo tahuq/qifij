@@ -1,105 +1,96 @@
 # qifij
 
-Use qifij when you want canonical sort on HTML pages to fail loudly in CI instead of quietly in production.
+qifij is a Python utility that inspects JSON Web Tokens for aud match issues and returns a precise exit code.
 
-Canonical sort checks for HTML pages (typescript, single file, no dependencies)
+qifij - aud match for JSON Web Tokens, in Python
 
+## More docs
 
-## Documentation
+- [Usage](./USAGE.md)
+- [Design](./DESIGN.md)
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about canonical sort
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/qifij/releases) and [wiki](https://github.com/tahuq/qifij/wiki)
+## Motivation
 
-## Quick start
+Background. Alg none must be rejected, or anyone can forge a token. On top of that, HS256 and RS256 confusion lets a public key be used as an HMAC secret.
+
+## Getting it
 
 ```sh
-npx qifij sample.html
+pip install git+https://github.com/tahuq/qifij
+```
+
+Single file, standard library only. Works on Python 3.10 or newer.
+
+## Running it
+
+```sh
+python -m qifij sample.jwt
 ```
 
 From code:
 
-```ts
-import { run } from "./index";
+```python
+from main import run
 
-process.exitCode = run(["--apply", "sample.html"]);
+code = run(["--fail-fast", "sample.jwt"])
+raise SystemExit(code)
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Exit codes: 0 clean, 1 findings, 2 unreadable input.
 
-## The problem
-
-What goes wrong in practice: the lang attribute affects hyphenation and screen reader voice; and separately, browsers repair broken markup differently than strict parsers.
-
-## Setup
-
-```sh
-npm install github:tahuq/qifij
-```
-
-Zero dependencies; requires Node 20 or newer.
-
-## Checks
-
-- Relative links resolve against the base element when one is present.
-- Inline event handlers block a strict content security policy.
-- Heading levels are often skipped, which hurts navigation for screen readers.
-
-## Command-line options
+## Flags
 
 | Option | Effect |
 |---|---|
-| `--no-output` | only the exit status matters |
-| `--first N` | check only the first N pages |
-| `--from-stdin` | take input on standard input |
-| `--stop` | halt after the first failing check |
-| `--apply` | write fixes to a new file |
+| `--fail-fast` | stop at the first finding |
+| `--silent` | suppress output; rely on the exit code |
+| `--format ndjson` | one JSON object per finding |
 
-## Not supported
+## What it catches
 
-Pathological inputs may be slow; correctness wins.
+- Base64url drops padding, so standard base64 decoders may fail.
+- Clock skew between issuer and verifier needs a small leeway.
+- Exp, nbf and iat are seconds since the epoch, not milliseconds.
+- The payload is only encoded, not encrypted, unless it is a JWE.
 
-## Common questions
+## Questions
 
-**Why not a full framework?**
-This is meant to be dropped into a script without adding a dependency tree.
+**Does it work in pipelines?**
+That is the main use. Check the exit code, or parse the ndjson.
 
-**Same input, same output?**
-Yes, byte for byte.
+**Why one file?**
+So it can be vendored into a repo and reviewed in a few minutes.
 
 
-## Reporting issues
+## Known gaps
 
-Pull requests should add a test that fails before the fix.
+Malformed tokens are flagged, not repaired.
 
-## Reference
+## Helping out
 
-The lang attribute affects hyphenation and screen reader voice. Browsers repair broken markup differently than strict parsers. Relative links resolve against the base element when one is present. Inline event handlers block a strict content security policy. Heading levels are often skipped, which hurts navigation for screen readers. A canonical link only helps when it points to a reachable page.
+If it mis-reports something, attach the input; that is all I need.
 
-## Example run
+## Notes on JSON Web Tokens
+
+Alg none must be rejected, or anyone can forge a token. HS256 and RS256 confusion lets a public key be used as an HMAC secret. Base64url drops padding, so standard base64 decoders may fail. Clock skew between issuer and verifier needs a small leeway. Exp, nbf and iat are seconds since the epoch, not milliseconds. The payload is only encoded, not encrypted, unless it is a JWE.
+
+## Sample output
 
 ```
-[WARN] qifij page=1 the lang attribute affects hyphenation and screen reader voi
-[FIXABLE] qifij page=2 browsers repair broken markup differently than strict parser
-[WARN] qifij page=3 relative links resolve against the base element when one is 
-[WARN] qifij page=4 inline event handlers block a strict content security policy
-[FIXABLE] qifij page=5 heading levels are often skipped, which hurts navigation for
-[WARN] qifij page=6 a canonical link only helps when it points to a reachable pa
-[FIXABLE] qifij page=7 the lang attribute affects hyphenation and screen reader voi
-[OK] qifij page=8 browsers repair broken markup differently than strict parser
+qifij [note] token #1: alg none must be rejected, or anyone can forge a token
+qifij [note] token #2: HS256 and RS256 confusion lets a public key be used as an HM
+qifij [note] token #3: base64url drops padding, so standard base64 decoders may fai
+qifij [note] token #4: clock skew between issuer and verifier needs a small leeway
 ```
 
-## How it is tested
+## Tests
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
 
-## Principles
+## Choices made
 
-Everything is a command-line option. Stable ordering of results. Results on stdout, errors on stderr.
+Ambiguity is reported, never guessed. Output is ordered and reproducible. Findings go to stdout, diagnostics to stderr.
 
-## Releases
+## History
 
-- 0.1.0 published as a GitHub release.
+- main: work in progress.
